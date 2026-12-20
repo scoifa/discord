@@ -1,13 +1,17 @@
 package bot
 
 import (
+	"path/filepath"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 	_ "time/tzdata"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/scoifa/discord/internal/directory"
+	"github.com/scoifa/discord/internal/events"
 	"github.com/scoifa/discord/internal/githubfeed"
 )
 
@@ -182,4 +186,89 @@ func TestCommandsByConfigurationOffline(t *testing.T) {
 			}
 		}
 	})
+}
+
+func TestCompetitionLeaderboardZeroAndUnscoredTeams(t *testing.T) {
+	ctx := t.Context()
+	store, err := events.Open(ctx, filepath.Join(t.TempDir(), "teams.db"), "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+
+	now := time.Date(2026, 12, 20, 12, 0, 0, 0, time.UTC)
+	start := now.Add(time.Hour)
+	eventID, err := store.Create(ctx, events.Event{
+		Title:    "Autumn Cup",
+		Starts:   start,
+		Capacity: 5,
+		Kind:     events.Competition,
+	}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	positiveID, err := store.RegisterTeam(ctx, eventID, "101", "Alpha", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zeroID, err := store.RegisterTeam(ctx, eventID, "102", "Beta", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	unscoredID, err := store.RegisterTeam(ctx, eventID, "103", "Gamma", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if err := store.RecordScore(ctx, eventID, positiveID, 42, start); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordScore(ctx, eventID, zeroID, 0, start); err != nil {
+		t.Fatal(err)
+	}
+
+	b := Bot{store: store}
+	i := &discordgo.Interaction{
+		Type:   discordgo.InteractionApplicationCommand,
+		Member: &discordgo.Member{User: &discordgo.User{ID: "200"}},
+		Data: discordgo.ApplicationCommandInteractionData{
+			Name: "competition",
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{
+				{
+					Name: "leaderboard",
+					Type: discordgo.ApplicationCommandOptionSubCommand,
+					Options: []*discordgo.ApplicationCommandInteractionDataOption{
+						{Name: "id", Type: discordgo.ApplicationCommandOptionInteger, Value: float64(eventID)},
+					},
+				},
+			},
+		},
+	}
+
+	reply, err := b.command(ctx, i)
+	if err != nil {
+		t.Fatalf("leaderboard command failed: %v", err)
+	}
+
+	lines := strings.Split(reply, "\n")
+	if len(lines) != 4 {
+		t.Fatalf("expected header + 3 team lines, got %d lines:\n%s", len(lines), reply)
+	}
+
+	wantLines := []string{
+		"Competition #1 · page 1",
+		"Team #" + strconv.FormatInt(positiveID, 10) + " · Alpha · Rank 1 · 42 points",
+		"Team #" + strconv.FormatInt(zeroID, 10) + " · Beta · Rank 2 · 0 points",
+		"Team #" + strconv.FormatInt(unscoredID, 10) + " · Gamma · Awaiting score",
+	}
+	for idx, want := range wantLines {
+		if lines[idx] != want {
+			t.Errorf("line %d = %q, want %q", idx, lines[idx], want)
+		}
+	}
+	// Unscored team must not be given a numeric rank or points label.
+	if strings.Contains(lines[3], "Rank ") || strings.Contains(lines[3], "points") {
+		t.Errorf("unscored team line unexpectedly showed a rank or points: %q", lines[3])
+	}
 }
