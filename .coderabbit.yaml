@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: en-US
+reviews:
+  profile: chill
+  auto_review:
+    enabled: false
+    auto_incremental_review: false
+    drafts: false
+  auto_approvals:
+    enabled: false
+  high_level_summary: false
+  path_instructions:
+  - path: '**/*'
+    instructions: Prioritize guild permissions, interaction authorization, SQLite transaction
+      and concurrency boundaries, reminders, idempotent provisioning, ambiguous Discord operations,
+      and API compatibility. Report actionable findings with their consequences and relevant tests.
+      Skip stylistic preferences, broad rewrites and speculative abstractions.
