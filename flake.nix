@@ -42,6 +42,7 @@
               go test ./...
               runHook postCheck
             '';
+            ldflags = lib.optional (self ? rev) "-X=github.com/scoifa/discord/internal/buildinfo.Revision=${self.rev}";
             env.CGO_ENABLED = "0";
             meta.license = lib.licenses.mit;
             meta.mainProgram = "scoifa-bot";

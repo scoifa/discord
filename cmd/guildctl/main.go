@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/scoifa/discord/internal/buildinfo"
 	"github.com/scoifa/discord/internal/provision"
 	"go.yaml.in/yaml/v3"
 )
@@ -27,10 +28,13 @@ func main() {
 }
 
 func run(ctx context.Context, args []string, out io.Writer) error {
-	const usage = "usage: guildctl {validate|plan|diff|apply|export} [flags]"
+	const usage = "usage: guildctl {version|validate|plan|diff|apply|export} [flags]"
 	if len(args) == 0 || args[0] == "-h" || args[0] == "--help" {
 		fmt.Fprintln(out, usage)
 		return nil
+	}
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		return buildinfo.Write(out, "guildctl")
 	}
 	command := args[0]
 	switch command {
