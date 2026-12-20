@@ -65,6 +65,11 @@ func (b *Bot) commands() []*discordgo.ApplicationCommand {
 				option(boolean, "confirm", "Confirm deletion and release of reserved seats or teams", true)),
 		}},
 	}
+	if b.compute != nil {
+		out = append(out, &discordgo.ApplicationCommand{Name: "compute", Description: "View experimental volunteer compute availability", Options: []*discordgo.ApplicationCommandOption{
+			sub("status", "Read aggregate compute counts and their observation time"),
+		}})
+	}
 	if b.github != nil {
 		out = append(out, &discordgo.ApplicationCommand{Name: "open-source", Description: "Explore public GitHub projects and contribution opportunities", Options: []*discordgo.ApplicationCommandOption{
 			sub("projects", "Browse projects from the community organization"),
@@ -116,6 +121,8 @@ func (b *Bot) command(ctx context.Context, i *discordgo.Interaction) (string, er
 		event = id.IntValue()
 	}
 	switch d.Name {
+	case "compute":
+		return b.compute.Status(ctx), nil
 	case "discover":
 		var topic string
 		if o := opts["topic"]; o != nil {
