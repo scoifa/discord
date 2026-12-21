@@ -65,7 +65,7 @@ func TestRegistrationAndPrivacy(t *testing.T) {
 	if count, _, err := s.FeedbackSummary(ctx, event); err != nil || count != 0 {
 		t.Fatalf("personal feedback remained: %d, %v", count, err)
 	}
-	if status, err := s.Status(ctx, event, "3"); status != "You are on the waitlist." || err != nil {
+	if status, err := s.Status(ctx, event, "3"); status != "You are on the waitlist. Your current position is 1." || err != nil {
 		t.Fatalf("post-start promotion: %q, %v", status, err)
 	}
 	cancel, err := s.Create(ctx, Event{Title: "Cancelled", Starts: now.Add(10 * time.Minute), Capacity: 1}, now)
@@ -126,4 +126,74 @@ func TestConcurrentCapacityAcrossConnections(t *testing.T) {
 	if err != nil || len(list) != 1 || list[0].Registered != 3 || list[0].Waiting != participants-3 {
 		t.Fatalf("capacity: %+v, %v", list, err)
 	}
+}
+
+func TestWaitlistPositionFollowsPromotionOrder(t *testing.T) {
+	s, err := Open(t.Context(), filepath.Join(t.TempDir(), "events.db"), "fixture-guild")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
+	create := func() int64 {
+		t.Helper()
+		id, err := s.Create(t.Context(), Event{Title: "Fixture", Starts: now.Add(time.Hour), Capacity: 1}, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	event, other := create(), create()
+	for _, id := range []int64{event, other} {
+		for _, user := range []string{"seat-owner", "first-waiter", "second-waiter", "third-waiter"} {
+			if _, err := s.Register(t.Context(), id, user, now); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	check := func(user, want string) {
+		t.Helper()
+		got, err := s.Status(t.Context(), event, user)
+		if err != nil || got != want {
+			t.Fatalf("%s: %q, %v; want %q", user, got, err, want)
+		}
+	}
+	waiting := func(user string, position int) {
+		t.Helper()
+		check(user, fmt.Sprintf("You are on the waitlist. Your current position is %d.", position))
+	}
+	waiting("first-waiter", 1)
+	waiting("second-waiter", 2)
+	waiting("third-waiter", 3)
+	if _, err := s.Register(t.Context(), event, "second-waiter", now); err != nil {
+		t.Fatal(err)
+	}
+	waiting("second-waiter", 2)
+	if err := s.Withdraw(t.Context(), event, "second-waiter", now); err != nil {
+		t.Fatal(err)
+	}
+	waiting("third-waiter", 2)
+	if _, err := s.Register(t.Context(), event, "second-waiter", now); err != nil {
+		t.Fatal(err)
+	}
+	waiting("second-waiter", 3)
+	if err := s.Withdraw(t.Context(), event, "seat-owner", now); err != nil {
+		t.Fatal(err)
+	}
+	check("first-waiter", "Your seat is confirmed.")
+	waiting("third-waiter", 1)
+	waiting("second-waiter", 2)
+	if err := s.DeleteUser(t.Context(), "first-waiter", now); err != nil {
+		t.Fatal(err)
+	}
+	check("third-waiter", "Your seat is confirmed.")
+	waiting("second-waiter", 1)
+	if _, err := s.Status(t.Context(), event, "not-registered"); !errors.Is(err, ErrUnregistered) {
+		t.Fatalf("unregistered status: %v", err)
+	}
+	if err := s.Cancel(t.Context(), event, now); err != nil {
+		t.Fatal(err)
+	}
+	check("third-waiter", "Event cancelled.")
+	check("second-waiter", "Event cancelled.")
 }

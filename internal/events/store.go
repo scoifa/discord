@@ -219,8 +219,12 @@ func promote(ctx context.Context, tx *sql.Tx, event int64, now time.Time) error 
 
 func (s *Store) Status(ctx context.Context, event int64, user string) (string, error) {
 	var cancelled, confirmed bool
-	err := s.db.QueryRowContext(ctx, `SELECT e.cancelled, r.confirmed FROM registrations r
-		JOIN events e ON e.id=r.event_id WHERE r.event_id=? AND r.user_id=?`, event, user).Scan(&cancelled, &confirmed)
+	var position int
+	err := s.db.QueryRowContext(ctx, `SELECT e.cancelled, r.confirmed,
+        (SELECT count(*) FROM registrations q
+         WHERE q.event_id=r.event_id AND q.confirmed=0 AND q.id<=r.id)
+        FROM registrations r
+		JOIN events e ON e.id=r.event_id WHERE r.event_id=? AND r.user_id=?`, event, user).Scan(&cancelled, &confirmed, &position)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return "", ErrUnregistered
@@ -231,7 +235,7 @@ func (s *Store) Status(ctx context.Context, event int64, user string) (string, e
 	case confirmed:
 		return "Your seat is confirmed.", nil
 	default:
-		return "You are on the waitlist.", nil
+		return fmt.Sprintf("You are on the waitlist. Your current position is %d.", position), nil
 	}
 }
 

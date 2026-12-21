@@ -35,3 +35,5 @@ The runtime checks Discord’s **Manage Events** permission, or Administrator if
 | `/competition-admin score` | `id`, `team` (numeric team ID), `points` (0–1,000,000). Set or correct a score after the start. |
 
 Enter local times as `YYYY-MM-DD HH:MM` in the configured timezone (default Asia/Kolkata), or use RFC 3339 with an explicit offset. Shaky stores application data for the above features. General chat, native Discord messages and role assignments are managed in Discord. Backup handling is described in the [operator runbook](deployment.md#backup-and-restore).
+
+`/event status` privately shows your current waitlist position in the same order used for seat promotion. Positions change as members withdraw or receive seats; they do not guarantee admission. Other members' identities are never included. Confirmed and cancelled registrations retain their existing status replies.
