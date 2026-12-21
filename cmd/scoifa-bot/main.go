@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -14,6 +16,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/scoifa/discord/internal/bot"
+	"github.com/scoifa/discord/internal/buildinfo"
 	"github.com/scoifa/discord/internal/directory"
 	"github.com/scoifa/discord/internal/events"
 	"github.com/scoifa/discord/internal/githubfeed"
@@ -22,23 +25,41 @@ import (
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
-	guild := flag.String("guild", "", "Discord guild ID")
-	path := flag.String("database", "community.db", "private SQLite database path")
-	timezone := flag.String("timezone", "Asia/Kolkata", "IANA timezone for event creation")
-	githubOrg := flag.String("github-org", "", "optional public GitHub organization for discovery")
-	community := flag.String("community", "", "optional YAML community directory")
-	register := flag.Bool("register-commands", false, "explicitly register slash commands in the selected guild and exit")
-	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	if err := run(ctx, *guild, *path, *timezone, *githubOrg, *community, *register); err != nil {
+	if err := execute(ctx, os.Args[1:], os.Stdout); err != nil && !errors.Is(err, flag.ErrHelp) {
 		slog.Error("bot stopped", "error", err)
 		os.Exit(1)
 	}
 }
 
+func execute(ctx context.Context, args []string, out io.Writer) error {
+	if len(args) == 1 && (args[0] == "version" || args[0] == "--version") {
+		return buildinfo.Write(out, "scoifa-bot")
+	}
+	flags := flag.NewFlagSet("scoifa-bot", flag.ContinueOnError)
+	flags.SetOutput(out)
+	guild := flags.String("guild", "", "Discord guild ID")
+	path := flags.String("database", "community.db", "private SQLite database path")
+	timezone := flags.String("timezone", "Asia/Kolkata", "IANA timezone for event creation")
+	githubOrg := flags.String("github-org", "", "optional public GitHub organization for discovery")
+	community := flags.String("community", "", "optional YAML community directory")
+	register := flags.Bool("register-commands", false, "explicitly register slash commands in the selected guild and exit")
+	version := flags.Bool("version", false, "print offline build information and exit")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return fmt.Errorf("unexpected positional arguments")
+	}
+	if *version {
+		return buildinfo.Write(out, "scoifa-bot")
+	}
+	return run(ctx, *guild, *path, *timezone, *githubOrg, *community, *register)
+}
+
 func run(ctx context.Context, guild, path, timezone, githubOrg, community string, register bool) error {
-	if !provision.Snowflake(guild) || flag.NArg() != 0 {
+	if !provision.Snowflake(guild) {
 		return fmt.Errorf("select a guild with --guild")
 	}
 	token := os.Getenv("SCOIFA_BOT_TOKEN")
