@@ -1,0 +1,27 @@
+# Organizer-reviewed sample opportunities catalog (synthetic entries).
+# Keep external listings separate from SCOIFA events and competitions.
+updated_at: "2026-12-25"
+max_age_days: 30
+
+internships:
+  - title: "Open Infrastructure Student Internship (Sample)"
+    organizer: "Example Research Lab"
+    location: "Bengaluru"
+    remote: true
+    deadline: "2027-02-15"
+    url: "https://example.org/opportunities/open-infra-intern"
+    tags: ["linux", "go", "nixos"]
+  - title: "Open Source Contributor Fellowship (Sample)"
+    organizer: "Example Computing Foundation"
+    remote: true
+    url: "https://example.org/opportunities/os-fellowship"
+    tags: ["open-source", "python", "documentation"]
+
+hackathons:
+  - title: "Student Systems & Security Hack (Sample)"
+    organizer: "Example University Collective"
+    location: "Online"
+    remote: true
+    deadline: "2027-03-01"
+    url: "https://example.org/opportunities/systems-hack"
+    tags: ["systems", "security", "cli"]

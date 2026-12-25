@@ -13,6 +13,7 @@ import (
 	"github.com/scoifa/discord/internal/directory"
 	"github.com/scoifa/discord/internal/events"
 	"github.com/scoifa/discord/internal/githubfeed"
+	"github.com/scoifa/discord/internal/opportunities"
 )
 
 func TestAdminPermissionsEnforcedAtRuntime(t *testing.T) {
@@ -270,5 +271,92 @@ func TestCompetitionLeaderboardZeroAndUnscoredTeams(t *testing.T) {
 	// Unscored team must not be given a numeric rank or points label.
 	if strings.Contains(lines[3], "Rank ") || strings.Contains(lines[3], "points") {
 		t.Errorf("unscored team line unexpectedly showed a rank or points: %q", lines[3])
+	}
+}
+
+func TestOpportunitiesCommandFiltersDeadlinesAndStaleNotice(t *testing.T) {
+	cat, err := opportunities.Decode(strings.NewReader(`
+updated_at: "2026-12-01"
+max_age_days: 10
+internships:
+  - title: "Linux Kernel Intern"
+    organizer: "Example Lab"
+    location: "Bengaluru"
+    remote: true
+    deadline: "2027-01-10"
+    url: "https://example.org/kernel"
+    tags: ["linux"]
+  - title: "Rolling Research Role"
+    organizer: "Example Lab"
+    remote: true
+    url: "https://example.org/rolling"
+    tags: ["linux"]
+  - title: "Past Role"
+    deadline: "2026-11-01"
+    url: "https://example.org/past"
+    tags: ["linux"]
+hackathons:
+  - title: "Open Infra Hack"
+    organizer: "SCOIFA Sample"
+    location: "Online"
+    remote: true
+    deadline: "2027-02-01"
+    url: "https://example.org/hack"
+    tags: ["systems"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := Bot{
+		opportunities: cat,
+		now:           func() time.Time { return time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC) },
+	}
+
+	reply, err := b.command(t.Context(), &discordgo.Interaction{
+		Type:   discordgo.InteractionApplicationCommand,
+		Member: &discordgo.Member{User: &discordgo.User{ID: "1"}},
+		Data: discordgo.ApplicationCommandInteractionData{
+			Name: "opportunities",
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{{
+				Name: "internships",
+				Type: discordgo.ApplicationCommandOptionSubCommand,
+				Options: []*discordgo.ApplicationCommandInteractionDataOption{
+					{Name: "topic", Type: discordgo.ApplicationCommandOptionString, Value: "linux"},
+					{Name: "remote", Type: discordgo.ApplicationCommandOptionBoolean, Value: true},
+				},
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("opportunities internships: %v", err)
+	}
+	for _, want := range []string{"may be stale", "Linux Kernel Intern", "Bengaluru (Remote)", "Deadline: 2027-01-10", "Rolling Research Role", "Deadline: unknown"} {
+		if !strings.Contains(reply, want) {
+			t.Fatalf("reply missing %q:\n%s", want, reply)
+		}
+	}
+	if strings.Contains(reply, "Past Role") {
+		t.Fatalf("expired listing appeared in reply:\n%s", reply)
+	}
+	if strings.Index(reply, "Linux Kernel Intern") > strings.Index(reply, "Rolling Research Role") {
+		t.Fatalf("known deadline must sort before unknown deadline:\n%s", reply)
+	}
+
+	emptyReply, err := b.command(t.Context(), &discordgo.Interaction{
+		Type:   discordgo.InteractionApplicationCommand,
+		Member: &discordgo.Member{User: &discordgo.User{ID: "1"}},
+		Data: discordgo.ApplicationCommandInteractionData{
+			Name: "opportunities",
+			Options: []*discordgo.ApplicationCommandInteractionDataOption{{
+				Name: "hackathons",
+				Type: discordgo.ApplicationCommandOptionSubCommand,
+				Options: []*discordgo.ApplicationCommandInteractionDataOption{
+					{Name: "topic", Type: discordgo.ApplicationCommandOptionString, Value: "nonexistent"},
+				},
+			}},
+		},
+	})
+	if err != nil || !strings.Contains(emptyReply, "may be stale") {
+		t.Fatalf("expected stale warning on empty result, got %q (%v)", emptyReply, err)
 	}
 }
