@@ -17,6 +17,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/scoifa/discord/internal/bot"
 	"github.com/scoifa/discord/internal/buildinfo"
+	"github.com/scoifa/discord/internal/computestatus"
 	"github.com/scoifa/discord/internal/directory"
 	"github.com/scoifa/discord/internal/events"
 	"github.com/scoifa/discord/internal/githubfeed"
@@ -44,6 +45,9 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	timezone := flags.String("timezone", "Asia/Kolkata", "IANA timezone for event creation")
 	githubOrg := flags.String("github-org", "", "optional public GitHub organization for discovery")
 	community := flags.String("community", "", "optional YAML community directory")
+	computeURL := flags.String("compute-url", "", "optional approved compute HTTPS origin")
+	computeToken := flags.String("compute-token-file", "", "private reader-scoped compute credential file")
+	computeCA := flags.String("compute-ca", "", "optional compute CA certificate file")
 	register := flags.Bool("register-commands", false, "explicitly register slash commands in the selected guild and exit")
 	version := flags.Bool("version", false, "print offline build information and exit")
 	if err := flags.Parse(args); err != nil {
@@ -55,12 +59,28 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	if *version {
 		return buildinfo.Write(out, "scoifa-bot")
 	}
-	return run(ctx, *guild, *path, *timezone, *githubOrg, *community, *register)
+	return run(ctx, *guild, *path, *timezone, *githubOrg, *community, *register, computeConfig{*computeURL, *computeToken, *computeCA})
 }
 
-func run(ctx context.Context, guild, path, timezone, githubOrg, community string, register bool) error {
+type computeConfig struct{ origin, tokenFile, caFile string }
+
+func (config computeConfig) source() (bot.ComputeStatus, error) {
+	if config.origin == "" && config.tokenFile == "" && config.caFile == "" {
+		return nil, nil
+	}
+	if config.origin == "" || config.tokenFile == "" {
+		return nil, fmt.Errorf("compute status requires both --compute-url and --compute-token-file")
+	}
+	return computestatus.New(config.origin, config.tokenFile, config.caFile)
+}
+
+func run(ctx context.Context, guild, path, timezone, githubOrg, community string, register bool, compute computeConfig) error {
 	if !provision.Snowflake(guild) {
 		return fmt.Errorf("select a guild with --guild")
+	}
+	source, err := compute.source()
+	if err != nil {
+		return err
 	}
 	token := os.Getenv("SCOIFA_BOT_TOKEN")
 	if path := os.Getenv("SCOIFA_BOT_TOKEN_FILE"); path != "" {
@@ -110,7 +130,7 @@ func run(ctx context.Context, guild, path, timezone, githubOrg, community string
 	if register {
 		call, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if err := bot.New(nil, guild, zone, feed, dir).Register(call, s); err != nil {
+		if err := bot.New(nil, guild, zone, feed, dir, bot.WithComputeStatus(source)).Register(call, s); err != nil {
 			return fmt.Errorf("failed to register slash commands in the selected guild")
 		}
 		slog.Info("guild slash commands registered", "guild", guild)
@@ -122,7 +142,7 @@ func run(ctx context.Context, guild, path, timezone, githubOrg, community string
 		return err
 	}
 	defer store.Close()
-	service := bot.New(store, guild, zone, feed, dir)
+	service := bot.New(store, guild, zone, feed, dir, bot.WithComputeStatus(source))
 	s.AddHandler(func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		service.Handle(ctx, session, interaction)
 	})
