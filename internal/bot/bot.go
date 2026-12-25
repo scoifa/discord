@@ -11,21 +11,29 @@ import (
 	"github.com/scoifa/discord/internal/directory"
 	"github.com/scoifa/discord/internal/events"
 	"github.com/scoifa/discord/internal/githubfeed"
+	"github.com/scoifa/discord/internal/opportunities"
 )
 
 type Bot struct {
-	store     *events.Store
-	guild     string
-	zone      *time.Location
-	github    *githubfeed.Feed
-	directory *directory.Directory
-	mu        sync.Mutex
-	closing   bool
-	running   sync.WaitGroup
+	store         *events.Store
+	guild         string
+	zone          *time.Location
+	github        *githubfeed.Feed
+	directory     *directory.Directory
+	opportunities *opportunities.Catalog
+	now           func() time.Time
+	mu            sync.Mutex
+	closing       bool
+	running       sync.WaitGroup
 }
 
 func New(store *events.Store, guild string, zone *time.Location, github *githubfeed.Feed, dir *directory.Directory) *Bot {
 	return &Bot{store: store, guild: guild, zone: zone, github: github, directory: dir}
+}
+
+func (b *Bot) WithOpportunities(catalog *opportunities.Catalog) *Bot {
+	b.opportunities = catalog
+	return b
 }
 
 func (b *Bot) Register(ctx context.Context, s *discordgo.Session) error {

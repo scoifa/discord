@@ -81,6 +81,15 @@ func (b *Bot) commands() []*discordgo.ApplicationCommand {
 			sub("competitions", "Find competitions and recreational opportunities", topic),
 		}})
 	}
+	if b.opportunities != nil {
+		topic := option(text, "topic", "Optional keyword, skill or organizer", false)
+		location := option(text, "location", "Optional city, region or 'remote'", false)
+		remote := option(boolean, "remote", "Show only remote-friendly listings", false)
+		out = append(out, &discordgo.ApplicationCommand{Name: "opportunities", Description: "Find reviewed student internships and hackathons", Options: []*discordgo.ApplicationCommandOption{
+			sub("internships", "Browse upcoming student internships", topic, location, remote),
+			sub("hackathons", "Browse upcoming student hackathons", topic, location, remote),
+		}})
+	}
 	return out
 }
 
@@ -105,6 +114,9 @@ func (b *Bot) command(ctx context.Context, i *discordgo.Interaction) (string, er
 	}
 	user := i.Member.User.ID
 	now := time.Now()
+	if b.now != nil {
+		now = b.now()
+	}
 	if d.Name == "privacy" && subcommand.Name == "delete" {
 		if !opts["confirm"].BoolValue() {
 			return "Set confirm to true to delete your data.", nil
@@ -140,6 +152,59 @@ func (b *Bot) command(ctx context.Context, i *discordgo.Interaction) (string, er
 		msg := strings.Join(lines, "\n\n")
 		if len(lines) < len(items) {
 			msg += fmt.Sprintf("\n\nShowing %d of %d. Search by topic to narrow the results.", len(lines), len(items))
+		}
+		return msg, nil
+	case "opportunities":
+		var topic, location string
+		var remoteOnly bool
+		if o := opts["topic"]; o != nil {
+			topic = o.StringValue()
+		}
+		if o := opts["location"]; o != nil {
+			location = o.StringValue()
+		}
+		if o := opts["remote"]; o != nil {
+			remoteOnly = o.BoolValue()
+		}
+		res := b.opportunities.Search(subcommand.Name, topic, location, remoteOnly, now)
+		var prefix string
+		if res.Stale && res.StaleNote != "" {
+			prefix = res.StaleNote + "\n\n"
+		}
+		if len(res.Entries) == 0 {
+			if prefix != "" {
+				return prefix + "No matching open listings were found in the current file.", nil
+			}
+			return "No open listings match those filters. Try clearing a filter or check back after the next organizer review.", nil
+		}
+		var lines []string
+		for _, entry := range res.Entries {
+			parts := []string{escapeDiscord(entry.Title)}
+			if entry.Organizer != "" {
+				parts = append(parts, escapeDiscord(entry.Organizer))
+			}
+			switch {
+			case entry.Location != "" && entry.Remote:
+				parts = append(parts, escapeDiscord(entry.Location)+" (Remote)")
+			case entry.Location != "":
+				parts = append(parts, escapeDiscord(entry.Location))
+			case entry.Remote:
+				parts = append(parts, "Remote")
+			}
+			if entry.Deadline != "" {
+				parts = append(parts, "Deadline: "+entry.Deadline)
+			} else {
+				parts = append(parts, "Deadline: unknown")
+			}
+			line := strings.Join(parts, " · ") + "\n<" + entry.URL + ">"
+			if len([]rune(prefix+strings.Join(append(lines, line), "\n\n"))) > 930 {
+				break
+			}
+			lines = append(lines, line)
+		}
+		msg := prefix + strings.Join(lines, "\n\n")
+		if len(lines) < len(res.Entries) {
+			msg += fmt.Sprintf("\n\nShowing %d of %d. Add a topic or location filter to narrow results.", len(lines), len(res.Entries))
 		}
 		return msg, nil
 	case "open-source":

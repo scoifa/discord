@@ -20,6 +20,7 @@ import (
 	"github.com/scoifa/discord/internal/directory"
 	"github.com/scoifa/discord/internal/events"
 	"github.com/scoifa/discord/internal/githubfeed"
+	"github.com/scoifa/discord/internal/opportunities"
 	"github.com/scoifa/discord/internal/provision"
 )
 
@@ -44,6 +45,7 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	timezone := flags.String("timezone", "Asia/Kolkata", "IANA timezone for event creation")
 	githubOrg := flags.String("github-org", "", "optional public GitHub organization for discovery")
 	community := flags.String("community", "", "optional YAML community directory")
+	oppsPath := flags.String("opportunities", "", "optional YAML reviewed internships and hackathons catalog")
 	register := flags.Bool("register-commands", false, "explicitly register slash commands in the selected guild and exit")
 	version := flags.Bool("version", false, "print offline build information and exit")
 	if err := flags.Parse(args); err != nil {
@@ -55,10 +57,10 @@ func execute(ctx context.Context, args []string, out io.Writer) error {
 	if *version {
 		return buildinfo.Write(out, "scoifa-bot")
 	}
-	return run(ctx, *guild, *path, *timezone, *githubOrg, *community, *register)
+	return run(ctx, *guild, *path, *timezone, *githubOrg, *community, *oppsPath, *register)
 }
 
-func run(ctx context.Context, guild, path, timezone, githubOrg, community string, register bool) error {
+func run(ctx context.Context, guild, path, timezone, githubOrg, community, oppsPath string, register bool) error {
 	if !provision.Snowflake(guild) {
 		return fmt.Errorf("select a guild with --guild")
 	}
@@ -107,10 +109,22 @@ func run(ctx context.Context, guild, path, timezone, githubOrg, community string
 			return err
 		}
 	}
+	var opps *opportunities.Catalog
+	if oppsPath != "" {
+		f, err := os.Open(oppsPath)
+		if err != nil {
+			return err
+		}
+		opps, err = opportunities.Decode(f)
+		f.Close()
+		if err != nil {
+			return err
+		}
+	}
 	if register {
 		call, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		if err := bot.New(nil, guild, zone, feed, dir).Register(call, s); err != nil {
+		if err := bot.New(nil, guild, zone, feed, dir).WithOpportunities(opps).Register(call, s); err != nil {
 			return fmt.Errorf("failed to register slash commands in the selected guild")
 		}
 		slog.Info("guild slash commands registered", "guild", guild)
@@ -122,7 +136,7 @@ func run(ctx context.Context, guild, path, timezone, githubOrg, community string
 		return err
 	}
 	defer store.Close()
-	service := bot.New(store, guild, zone, feed, dir)
+	service := bot.New(store, guild, zone, feed, dir).WithOpportunities(opps)
 	s.AddHandler(func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		service.Handle(ctx, session, interaction)
 	})

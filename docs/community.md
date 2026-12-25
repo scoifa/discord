@@ -19,9 +19,10 @@ Use these slash commands in a guild where Shaky has been installed and registere
 | `/open-source pulls` | Finds open public pull requests. |
 | `/open-source release` | `repository` is the repository name within the organization. Shows its latest published release. |
 | `/discover projects`, `/discover learning`, `/discover competitions` | Optional `topic` filters the reviewed directory of projects, skills, workshops and opportunities. |
+| `/opportunities internships`, `/opportunities hackathons` | Optional `topic`, `location`, and `remote` filters for organizer-reviewed external internships and hackathons. Expired listings are hidden, known deadlines sort soonest first, unknown deadlines are labeled explicitly, and stale catalogs display a warning. |
 | `/privacy delete` | `confirm:true` removes your registrations, reminder preferences, ratings, and teams and scores you own as captain. |
 
-`/open-source` requires the operator’s `--github-org` setting. `/discover` requires `--community`. Team members can coordinate rosters, project recruitment, mentor availability and showcases in the relevant Discord channels. Use fictional team names or ask teammates before publishing identifying information.
+`/open-source` requires the operator’s `--github-org` setting. `/discover` requires `--community`. `/opportunities` requires `--opportunities` pointing to a reviewed YAML catalog (see [`examples/opportunities.yaml`](../examples/opportunities.yaml)); test changes in a disposable guild before registering live commands. Team members can coordinate rosters, project recruitment, mentor availability and showcases in the relevant Discord channels. Use fictional team names or ask teammates before publishing identifying information.
 
 ## Organizer commands
 
