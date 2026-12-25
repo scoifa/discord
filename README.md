@@ -11,6 +11,7 @@ Two Go tools for student-run Discord communities.
 - [Application architecture](docs/architecture.md)
 - [Guild schema, adoption and recovery](docs/provisioning.md)
 - [Operator deployment, updates and rollback](docs/deployment.md)
+- [Optional aggregate compute status](docs/compute-status.md)
 - [Reusable student community layout](examples/student-community.yaml) and [starter messages](examples/starter-messages.md)
 - [Contributor checks](CONTRIBUTING.md)
 

@@ -14,7 +14,15 @@ import (
 	"github.com/scoifa/discord/internal/opportunities"
 )
 
+type ComputeStatus interface{ Status(context.Context) string }
+
+type Option func(*Bot)
+
+// WithComputeStatus enables the aggregate-only command when a source is supplied.
+func WithComputeStatus(source ComputeStatus) Option { return func(b *Bot) { b.compute = source } }
+
 type Bot struct {
+	compute       ComputeStatus
 	store         *events.Store
 	guild         string
 	zone          *time.Location
@@ -27,8 +35,12 @@ type Bot struct {
 	running       sync.WaitGroup
 }
 
-func New(store *events.Store, guild string, zone *time.Location, github *githubfeed.Feed, dir *directory.Directory) *Bot {
-	return &Bot{store: store, guild: guild, zone: zone, github: github, directory: dir}
+func New(store *events.Store, guild string, zone *time.Location, github *githubfeed.Feed, dir *directory.Directory, options ...Option) *Bot {
+	b := &Bot{store: store, guild: guild, zone: zone, github: github, directory: dir}
+	for _, option := range options {
+		option(b)
+	}
+	return b
 }
 
 func (b *Bot) WithOpportunities(catalog *opportunities.Catalog) *Bot {
